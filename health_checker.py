@@ -31,15 +31,47 @@ class HealthStatus:
     checked_at: datetime
 
 
+def save_endpoints(endpoints: list[Endpoint], config_path: str) -> bool:
+    """Save endpoints to YAML config."""
+    path = Path(config_path)
+
+    try:
+        # Ensure parent directory exists
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        data = {
+            "endpoints": [
+                {
+                    "name": ep.name,
+                    "url": ep.url,
+                    "description": ep.description,
+                    "category": ep.category,
+                }
+                for ep in endpoints
+            ]
+        }
+
+        with open(path, "w") as f:
+            yaml.dump(data, f, default_flow_style=False, sort_keys=False)
+
+        return True
+
+    except Exception as e:
+        print(f"Error saving endpoints: {e}")
+        return False
+
+
 def load_endpoints(config_path: str) -> list[Endpoint]:
     """Load endpoints from YAML config."""
     path = Path(config_path)
     if not path.exists():
+        # Create empty config if it doesn't exist
+        save_endpoints([], config_path)
         return []
 
     try:
         with open(path) as f:
-            data = yaml.safe_load(f)
+            data = yaml.safe_load(f) or {}
 
         endpoints = []
         for ep in data.get("endpoints", []):

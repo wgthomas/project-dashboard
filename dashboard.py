@@ -13,6 +13,7 @@ from health_checker import (
     Endpoint,
     HealthStatus,
     load_endpoints,
+    save_endpoints,
     check_all_endpoints,
 )
 
@@ -401,6 +402,44 @@ def create_ui():
             with gr.Tab("Services"):
                 health_html = gr.HTML()
 
+            with gr.Tab("Settings"):
+                gr.Markdown("### Manage Service Endpoints")
+
+                # Current endpoints display
+                endpoints_display = gr.Dataframe(
+                    headers=["Name", "URL", "Category", "Description"],
+                    datatype=["str", "str", "str", "str"],
+                    col_count=(4, "fixed"),
+                    interactive=False,
+                    label="Current Endpoints",
+                )
+
+                gr.Markdown("---")
+                gr.Markdown("#### Add New Endpoint")
+
+                with gr.Row():
+                    new_name = gr.Textbox(label="Name", placeholder="My Service")
+                    new_url = gr.Textbox(label="URL", placeholder="http://192.168.1.x:port")
+
+                with gr.Row():
+                    new_category = gr.Dropdown(
+                        choices=["service", "infrastructure", "agent", "home", "ai"],
+                        value="service",
+                        label="Category",
+                    )
+                    new_description = gr.Textbox(label="Description (optional)", placeholder="What this service does")
+
+                with gr.Row():
+                    add_btn = gr.Button("Add Endpoint", variant="primary")
+                    status_msg = gr.Textbox(label="Status", interactive=False)
+
+                gr.Markdown("---")
+                gr.Markdown("#### Remove Endpoint")
+
+                with gr.Row():
+                    remove_name = gr.Dropdown(choices=[], label="Select endpoint to remove")
+                    remove_btn = gr.Button("Remove", variant="stop")
+
         gr.Markdown("---")
 
         with gr.Row():
@@ -427,10 +466,81 @@ def create_ui():
             outputs=[summary_html, containers_html, repos_html, health_html],
         )
 
+        # Settings tab handlers
+        def get_endpoints_data():
+            """Get endpoints as dataframe data."""
+            endpoints = load_endpoints(settings.endpoints_file)
+            return [[ep.name, ep.url, ep.category, ep.description or ""] for ep in endpoints]
+
+        def get_endpoint_names():
+            """Get list of endpoint names for dropdown."""
+            endpoints = load_endpoints(settings.endpoints_file)
+            return gr.Dropdown(choices=[ep.name for ep in endpoints])
+
+        def add_endpoint(name, url, category, description):
+            """Add a new endpoint."""
+            if not name or not url:
+                return get_endpoints_data(), "Name and URL are required", get_endpoint_names()
+
+            endpoints = load_endpoints(settings.endpoints_file)
+
+            # Check for duplicate
+            if any(ep.name == name for ep in endpoints):
+                return get_endpoints_data(), f"Endpoint '{name}' already exists", get_endpoint_names()
+
+            # Add new endpoint
+            endpoints.append(Endpoint(
+                name=name,
+                url=url,
+                category=category,
+                description=description if description else None,
+            ))
+
+            if save_endpoints(endpoints, settings.endpoints_file):
+                return get_endpoints_data(), f"Added '{name}'", get_endpoint_names()
+            else:
+                return get_endpoints_data(), "Error saving endpoints", get_endpoint_names()
+
+        def remove_endpoint(name):
+            """Remove an endpoint by name."""
+            if not name:
+                return get_endpoints_data(), "Select an endpoint to remove", get_endpoint_names()
+
+            endpoints = load_endpoints(settings.endpoints_file)
+            endpoints = [ep for ep in endpoints if ep.name != name]
+
+            if save_endpoints(endpoints, settings.endpoints_file):
+                return get_endpoints_data(), f"Removed '{name}'", get_endpoint_names()
+            else:
+                return get_endpoints_data(), "Error saving endpoints", get_endpoint_names()
+
+        add_btn.click(
+            fn=add_endpoint,
+            inputs=[new_name, new_url, new_category, new_description],
+            outputs=[endpoints_display, status_msg, remove_name],
+        )
+
+        remove_btn.click(
+            fn=remove_endpoint,
+            inputs=[remove_name],
+            outputs=[endpoints_display, status_msg, remove_name],
+        )
+
         # Initial load
+        async def do_initial_load():
+            await refresh_all()
+            return (
+                build_summary_html(),
+                build_containers_html(),
+                build_repos_html(),
+                build_health_html(),
+                get_endpoints_data(),
+                get_endpoint_names(),
+            )
+
         app.load(
-            fn=do_refresh,
-            outputs=[summary_html, containers_html, repos_html, health_html],
+            fn=do_initial_load,
+            outputs=[summary_html, containers_html, repos_html, health_html, endpoints_display, remove_name],
         )
 
     return app

@@ -7,8 +7,8 @@ services:
     volumes:
       # Docker socket for container discovery
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      # Config directory for endpoints.yaml
-      - /mnt/Data_0/dashboard:/config:ro
+      # Config directory for endpoints.yaml (writable for UI editing)
+      - /mnt/Data_0/dashboard:/config
     environment:
       - DASHBOARD_GITHUB_USERNAME=wgthomas
       # Optional: Add GitHub token for higher rate limits
