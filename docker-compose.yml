@@ -1,0 +1,16 @@
+services:
+  project-dashboard:
+    image: primateprime/project-dashboard:latest
+    container_name: project-dashboard
+    ports:
+      - "7850:7850"
+    volumes:
+      # Docker socket for container discovery
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Config directory for endpoints.yaml
+      - /mnt/Data_0/dashboard:/config:ro
+    environment:
+      - DASHBOARD_GITHUB_USERNAME=wgthomas
+      # Optional: Add GitHub token for higher rate limits
+      # - DASHBOARD_GITHUB_TOKEN=ghp_xxx
+    restart: unless-stopped
