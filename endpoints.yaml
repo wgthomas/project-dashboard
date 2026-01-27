@@ -1,23 +1,20 @@
 # Service endpoints to monitor
 # This file is mounted into the container at /config/endpoints.yaml
+# Edit via the Settings tab in the UI, or modify this file directly.
 
 endpoints:
+  # Examples - replace with your own services
   - name: Home Assistant
-    url: http://192.168.1.184:8123
+    url: http://192.168.x.x:8123
     category: home
     description: Smart home controller
 
-  - name: Grid Agent
-    url: http://192.168.1.161:7860
-    category: agent
-    description: TrueNAS administration agent
-
-  - name: TrueNAS API
-    url: http://192.168.1.161/api/v2.0/system/info
+  - name: My NAS
+    url: http://192.168.x.x:5000
     category: infrastructure
-    description: TrueNAS SCALE REST API
+    description: Network storage admin UI
 
-  - name: LM Studio
-    url: http://192.168.1.62:1234/v1/models
+  - name: Local LLM
+    url: http://192.168.x.x:1234/v1/models
     category: ai
-    description: Local LLM inference (Megatron2)
+    description: Local LLM inference server
