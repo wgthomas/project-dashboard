@@ -168,10 +168,11 @@ def build_health_html() -> str:
         response = f"{h.response_time_ms:.0f}ms" if h.response_time_ms else h.error or "N/A"
 
         html += f"""
-        <div class='card' data-id='{h.endpoint.name}' data-type='health'>
+        <div class='card' data-id='{h.endpoint.name}' data-type='health' onclick="window.open('{h.endpoint.url}', '_blank')">
             <div class='card-header'>
                 <span class='status-icon'>{status_icon}</span>
                 <span class='card-title'>{h.endpoint.name}</span>
+                <span class='open-link'>↗</span>
             </div>
             <div class='card-body'>
                 <div class='card-meta'>{h.endpoint.url}</div>
@@ -468,6 +469,12 @@ DASHBOARD_CSS = """
 
 .card-link:hover {
     text-decoration: underline;
+}
+
+.open-link {
+    margin-left: auto;
+    color: var(--accent);
+    font-size: 1.1em;
 }
 """
 
