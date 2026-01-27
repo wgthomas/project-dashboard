@@ -16,6 +16,7 @@ from health_checker import (
     save_endpoints,
     check_all_endpoints,
 )
+from project_tracker import Project, load_projects, save_projects, VALID_STATUSES
 
 
 # Global state
@@ -58,10 +59,14 @@ def get_status_badge(status: str) -> str:
     colors = {
         "running": "🟢",
         "healthy": "🟢",
+        "complete": "🟢",
         "exited": "🔴",
         "unhealthy": "🔴",
         "paused": "🟡",
         "starting": "🟡",
+        "in-progress": "🔵",
+        "planned": "⚪",
+        "on-hold": "🟡",
         "unknown": "⚪",
     }
     return colors.get(status.lower(), "⚪")
@@ -155,7 +160,7 @@ def build_repos_html() -> str:
 def build_health_html() -> str:
     """Build HTML for health status cards."""
     if not state.health_status:
-        return "<p style='color: #888;'>No endpoints configured. Add them to endpoints.yaml</p>"
+        return "<p style='color: #888;'>No endpoints configured. Add them in Settings.</p>"
 
     html = "<div class='card-grid'>"
     for h in state.health_status:
@@ -178,23 +183,63 @@ def build_health_html() -> str:
     return html
 
 
+def build_projects_html() -> str:
+    """Build HTML for project cards."""
+    projects = load_projects(settings.projects_file)
+    if not projects:
+        return "<p style='color: #888;'>No projects tracked yet. Add them in Settings.</p>"
+
+    # Sort: in-progress first, then planned, then on-hold, then complete
+    status_order = {"in-progress": 0, "planned": 1, "on-hold": 2, "complete": 3}
+    projects.sort(key=lambda p: status_order.get(p.status, 99))
+
+    html = "<div class='card-grid'>"
+    for p in projects:
+        status_icon = get_status_badge(p.status)
+        status_badge = f"<span class='status-badge status-{p.status}'>{p.status}</span>"
+        desc = p.description[:100] + "..." if len(p.description) > 100 else p.description
+        notes = f"<div class='card-notes'>{p.notes}</div>" if p.notes else ""
+        repo_link = f"<a href='{p.repo}' target='_blank' class='card-link'>repo</a>" if p.repo else ""
+
+        html += f"""
+        <div class='card project-card' data-id='{p.name}' data-type='project'>
+            <div class='card-header'>
+                <span class='status-icon'>{status_icon}</span>
+                <span class='card-title'>{p.name}</span>
+                {status_badge}
+            </div>
+            <div class='card-body'>
+                <div class='card-desc'>{desc}</div>
+                {notes}
+                <div class='card-meta'>{repo_link}</div>
+            </div>
+        </div>
+        """
+    html += "</div>"
+    return html
+
+
 def build_summary_html() -> str:
     """Build summary statistics."""
+    projects = load_projects(settings.projects_file)
+    in_progress = sum(1 for p in projects if p.status == "in-progress")
+    total_projects = len(projects)
+
     running = sum(1 for c in state.containers if c.state == "running")
     total_containers = len(state.containers)
-    total_repos = len(state.repos)
+
     healthy = sum(1 for h in state.health_status if h.healthy)
     total_health = len(state.health_status)
 
     return f"""
     <div class='summary-bar'>
         <div class='summary-item'>
-            <span class='summary-value'>{running}/{total_containers}</span>
-            <span class='summary-label'>Containers Running</span>
+            <span class='summary-value'>{in_progress}/{total_projects}</span>
+            <span class='summary-label'>Projects Active</span>
         </div>
         <div class='summary-item'>
-            <span class='summary-value'>{total_repos}</span>
-            <span class='summary-label'>GitHub Repos</span>
+            <span class='summary-value'>{running}/{total_containers}</span>
+            <span class='summary-label'>Containers Running</span>
         </div>
         <div class='summary-item'>
             <span class='summary-value'>{healthy}/{total_health}</span>
@@ -380,6 +425,50 @@ DASHBOARD_CSS = """
     padding-bottom: 8px;
     border-bottom: 2px solid var(--accent);
 }
+
+.status-badge {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.75em;
+    margin-left: auto;
+    text-transform: uppercase;
+    font-weight: 600;
+}
+
+.status-in-progress {
+    background: #1565c0;
+    color: white;
+}
+
+.status-planned {
+    background: #616161;
+    color: white;
+}
+
+.status-complete {
+    background: #2e7d32;
+    color: white;
+}
+
+.status-on-hold {
+    background: #f57c00;
+    color: white;
+}
+
+.card-notes {
+    margin-top: 8px;
+    font-style: italic;
+    color: var(--accent);
+}
+
+.card-link {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.card-link:hover {
+    text-decoration: underline;
+}
 """
 
 
@@ -393,6 +482,9 @@ def create_ui():
             summary_html = gr.HTML(elem_classes=["summary-section"])
 
         with gr.Tabs():
+            with gr.Tab("Projects"):
+                projects_html = gr.HTML()
+
             with gr.Tab("Containers"):
                 containers_html = gr.HTML()
 
@@ -440,6 +532,47 @@ def create_ui():
                     remove_name = gr.Dropdown(choices=[], label="Select endpoint to remove")
                     remove_btn = gr.Button("Remove", variant="stop")
 
+                gr.Markdown("---")
+                gr.Markdown("### Manage Projects")
+
+                # Current projects display
+                projects_display = gr.Dataframe(
+                    headers=["Name", "Status", "Description", "Notes"],
+                    datatype=["str", "str", "str", "str"],
+                    interactive=False,
+                    label="Current Projects",
+                )
+
+                gr.Markdown("---")
+                gr.Markdown("#### Add New Project")
+
+                with gr.Row():
+                    proj_name = gr.Textbox(label="Name", placeholder="Project Name")
+                    proj_status = gr.Dropdown(
+                        choices=VALID_STATUSES,
+                        value="planned",
+                        label="Status",
+                    )
+
+                with gr.Row():
+                    proj_description = gr.Textbox(label="Description", placeholder="What this project is about")
+                    proj_notes = gr.Textbox(label="Notes (optional)", placeholder="Current focus or next steps")
+
+                with gr.Row():
+                    proj_repo = gr.Textbox(label="Repo URL (optional)", placeholder="https://github.com/...")
+                    proj_add_btn = gr.Button("Add Project", variant="primary")
+
+                proj_status_msg = gr.Textbox(label="Status", interactive=False)
+
+                gr.Markdown("---")
+                gr.Markdown("#### Update/Remove Project")
+
+                with gr.Row():
+                    proj_select = gr.Dropdown(choices=[], label="Select project")
+                    proj_new_status = gr.Dropdown(choices=VALID_STATUSES, label="New status")
+                    proj_update_btn = gr.Button("Update Status", variant="secondary")
+                    proj_remove_btn = gr.Button("Remove", variant="stop")
+
         gr.Markdown("---")
 
         with gr.Row():
@@ -456,6 +589,7 @@ def create_ui():
             await refresh_all()
             return (
                 build_summary_html(),
+                build_projects_html(),
                 build_containers_html(),
                 build_repos_html(),
                 build_health_html(),
@@ -463,7 +597,7 @@ def create_ui():
 
         refresh_btn.click(
             fn=do_refresh,
-            outputs=[summary_html, containers_html, repos_html, health_html],
+            outputs=[summary_html, projects_html, containers_html, repos_html, health_html],
         )
 
         # Settings tab handlers
@@ -526,21 +660,118 @@ def create_ui():
             outputs=[endpoints_display, status_msg, remove_name],
         )
 
+        # Project handlers
+        def get_projects_data():
+            """Get projects as dataframe data."""
+            projects = load_projects(settings.projects_file)
+            return [[p.name, p.status, p.description, p.notes or ""] for p in projects]
+
+        def get_project_names():
+            """Get list of project names for dropdown."""
+            projects = load_projects(settings.projects_file)
+            return gr.Dropdown(choices=[p.name for p in projects])
+
+        def add_project(name, status, description, notes, repo):
+            """Add a new project."""
+            if not name or not description:
+                return (get_projects_data(), "Name and description required",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
+            projects = load_projects(settings.projects_file)
+
+            if any(p.name == name for p in projects):
+                return (get_projects_data(), f"Project '{name}' already exists",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
+            projects.append(Project(
+                name=name,
+                status=status,
+                description=description,
+                notes=notes if notes else None,
+                repo=repo if repo else None,
+            ))
+
+            if save_projects(projects, settings.projects_file):
+                return (get_projects_data(), f"Added '{name}'",
+                        get_project_names(), build_projects_html(), build_summary_html())
+            else:
+                return (get_projects_data(), "Error saving projects",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
+        def update_project_status(name, new_status):
+            """Update a project's status."""
+            if not name or not new_status:
+                return (get_projects_data(), "Select project and status",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
+            projects = load_projects(settings.projects_file)
+            for p in projects:
+                if p.name == name:
+                    p.status = new_status
+                    break
+
+            if save_projects(projects, settings.projects_file):
+                return (get_projects_data(), f"Updated '{name}' to {new_status}",
+                        get_project_names(), build_projects_html(), build_summary_html())
+            else:
+                return (get_projects_data(), "Error saving projects",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
+        def remove_project(name):
+            """Remove a project."""
+            if not name:
+                return (get_projects_data(), "Select a project to remove",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
+            projects = load_projects(settings.projects_file)
+            projects = [p for p in projects if p.name != name]
+
+            if save_projects(projects, settings.projects_file):
+                return (get_projects_data(), f"Removed '{name}'",
+                        get_project_names(), build_projects_html(), build_summary_html())
+            else:
+                return (get_projects_data(), "Error saving projects",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
+        proj_add_btn.click(
+            fn=add_project,
+            inputs=[proj_name, proj_status, proj_description, proj_notes, proj_repo],
+            outputs=[projects_display, proj_status_msg, proj_select, projects_html, summary_html],
+        )
+
+        proj_update_btn.click(
+            fn=update_project_status,
+            inputs=[proj_select, proj_new_status],
+            outputs=[projects_display, proj_status_msg, proj_select, projects_html, summary_html],
+        )
+
+        proj_remove_btn.click(
+            fn=remove_project,
+            inputs=[proj_select],
+            outputs=[projects_display, proj_status_msg, proj_select, projects_html, summary_html],
+        )
+
         # Initial load
         async def do_initial_load():
             await refresh_all()
             return (
                 build_summary_html(),
+                build_projects_html(),
                 build_containers_html(),
                 build_repos_html(),
                 build_health_html(),
                 get_endpoints_data(),
                 get_endpoint_names(),
+                get_projects_data(),
+                get_project_names(),
             )
 
         app.load(
             fn=do_initial_load,
-            outputs=[summary_html, containers_html, repos_html, health_html, endpoints_display, remove_name],
+            outputs=[
+                summary_html, projects_html, containers_html, repos_html, health_html,
+                endpoints_display, remove_name, projects_display, proj_select
+            ],
         )
 
     return app

@@ -13,8 +13,9 @@ class Settings(BaseSettings):
     # Docker socket
     docker_socket: str = "/var/run/docker.sock"
 
-    # Service endpoints file
+    # Config files
     endpoints_file: str = "/config/endpoints.yaml"
+    projects_file: str = "/config/projects.yaml"
 
     # Refresh intervals (seconds)
     docker_refresh: int = 30

@@ -1,0 +1,11 @@
+# Project tracking
+# Edit via the Settings tab in the UI, or modify this file directly.
+
+projects:
+  # Examples - add your own projects via the UI
+  - name: Example Project
+    status: planned
+    description: A sample project to show the format
+    notes: Delete this and add your own projects
+    repo: null
+    links: []
