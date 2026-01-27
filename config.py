@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # Refresh intervals (seconds)
     docker_refresh: int = 30
-    github_refresh: int = 300  # 5 min (rate limit friendly)
+    github_refresh: int = 3600  # 1 hour
     health_refresh: int = 60
 
     # UI
