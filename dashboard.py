@@ -536,7 +536,7 @@ def create_ui():
                 gr.Markdown("#### Remove Endpoint")
 
                 with gr.Row():
-                    remove_name = gr.Dropdown(choices=[], label="Select endpoint to remove")
+                    remove_name = gr.Dropdown(choices=[], label="Select endpoint to remove", allow_custom_value=True)
                     remove_btn = gr.Button("Remove", variant="stop")
 
                 gr.Markdown("---")
@@ -575,8 +575,8 @@ def create_ui():
                 gr.Markdown("#### Update/Remove Project")
 
                 with gr.Row():
-                    proj_select = gr.Dropdown(choices=[], label="Select project")
-                    proj_new_status = gr.Dropdown(choices=VALID_STATUSES, label="New status")
+                    proj_select = gr.Dropdown(choices=[], label="Select project", allow_custom_value=True)
+                    proj_new_status = gr.Dropdown(choices=VALID_STATUSES, label="New status", allow_custom_value=True)
                     proj_update_btn = gr.Button("Update Status", variant="secondary")
                     proj_remove_btn = gr.Button("Remove", variant="stop")
 
@@ -711,11 +711,21 @@ def create_ui():
                 return (get_projects_data(), "Select project and status",
                         get_project_names(), build_projects_html(), build_summary_html())
 
+            if new_status not in VALID_STATUSES:
+                return (get_projects_data(), f"Invalid status: {new_status}",
+                        get_project_names(), build_projects_html(), build_summary_html())
+
             projects = load_projects(settings.projects_file)
+            found = False
             for p in projects:
                 if p.name == name:
                     p.status = new_status
+                    found = True
                     break
+
+            if not found:
+                return (get_projects_data(), f"Project '{name}' not found",
+                        get_project_names(), build_projects_html(), build_summary_html())
 
             if save_projects(projects, settings.projects_file):
                 return (get_projects_data(), f"Updated '{name}' to {new_status}",
